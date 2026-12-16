@@ -33,6 +33,25 @@ class WebVpnBridgeTest {
         assertEquals(WebVpnState.WAITING_USER, result.state)
         assertTrue(result.needsUser)
     }
+
+    @Test
+    fun portalLinkGivesAcademicWebVpnPrefix() = runTest {
+        val portal = """<html><a href="/https/vpntoken123/student/index.jsp">本科教务管理系统</a></html>"""
+        val net = Scripted(NetworkResponse(200, portal, mapOf("X-Final-Url" to "https://webvpn.zzuli.edu.cn/homes.action")))
+        val bridge = WebVpnBridge(net)
+        val result = bridge.openWithCas("CASTGC=synthetic")
+        assertEquals(WebVpnState.AUTHENTICATED, result.state)
+        assertEquals("/https/vpntoken123", bridge.academicPrefix())
+    }
+
+    @Test
+    fun portalWithoutAcademicLinkDoesNotGuessPrefix() = runTest {
+        val portal = """<html><a href="/https/vpntoken123/other/index.jsp">图书馆</a></html>"""
+        val net = Scripted(NetworkResponse(200, portal, mapOf("X-Final-Url" to "https://webvpn.zzuli.edu.cn/homes.action")))
+        val bridge = WebVpnBridge(net)
+        bridge.openWithCas("CASTGC=synthetic")
+        assertEquals(null, bridge.academicPrefix())
+    }
 }
 
 private class Scripted(private val response: NetworkResponse) : NetworkClient {
