@@ -1,11 +1,12 @@
 plugins {
+    `maven-publish`
     id("com.android.library")
     kotlin("android")
     alias(libs.plugins.ksp)
 }
 
 dependencies {
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
@@ -17,6 +18,7 @@ dependencies {
 }
 
 android {
+    publishing { singleVariant("release") }
     namespace = "com.lightz.core.android"
     compileSdk = 36
 
@@ -27,6 +29,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+afterEvaluate {
+    publishing.publications.create<MavenPublication>("release") {
+        from(components["release"])
     }
 }
 

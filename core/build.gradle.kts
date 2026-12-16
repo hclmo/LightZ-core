@@ -1,8 +1,13 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
+    `maven-publish`
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
+}
+
+tasks.withType<Jar>().matching { it.name == "jvmJar" }.configureEach {
+    from(rootProject.file("THIRD_PARTY_LICENSES")) { into("META-INF/licenses") }
 }
 
 kotlin {
