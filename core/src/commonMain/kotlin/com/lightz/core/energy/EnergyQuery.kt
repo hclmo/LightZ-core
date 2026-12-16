@@ -154,6 +154,25 @@ object EnergyQuery {
         )
     }
 
+    /** 读取账号当前绑定房间：resultData.location 下的房间与名称；缺少 location 返回 null。 */
+    fun decodeBoundLocation(raw: String): BoundLocation? {
+        val root = parseObject(raw) ?: return null
+        val data = root["resultData"] as? JsonObject ?: return null
+        val loc = data["location"] as? JsonObject ?: return null
+        val room = loc.string("room").orEmpty()
+        if (room.isBlank()) return null
+        return BoundLocation(
+            area = loc.string("area").orEmpty(),
+            areaName = loc.string("areaName").orEmpty(),
+            building = loc.string("building").orEmpty(),
+            buildingName = loc.string("buildingName").orEmpty(),
+            level = loc.string("level").orEmpty(),
+            levelName = loc.string("levelName").orEmpty(),
+            room = room,
+            roomName = loc.string("roomName").orEmpty(),
+        )
+    }
+
     /** locationType 缺失时退回调用方问的那一层；`subarea` 统一成 `subArea`。 */
     fun toLevel(raw: String, fallbackType: String): LocationLevel {
         val data = parseObject(raw)?.get("resultData") as? JsonObject
