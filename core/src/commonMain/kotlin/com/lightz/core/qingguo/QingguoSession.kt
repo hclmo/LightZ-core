@@ -43,6 +43,9 @@ class QingguoSession(
         account = null
     }
 
+    /** 供宿主加密保存的会话 Cookie；只包含教务域，不含密码。 */
+    fun cookieHeader(): String = jar.headerFor(host())
+
     suspend fun login(account: String, password: String) {
         val acc = account.trim()
         if (acc.isEmpty() || password.isEmpty()) throw QingguoProtocolError("账号或密码为空")

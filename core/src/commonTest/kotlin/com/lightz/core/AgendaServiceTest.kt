@@ -74,6 +74,19 @@ class AgendaServiceTest {
     }
 
     @Test
+    fun unknownEndDoesNotInventCourseDurationOrClaimEmptyDay() = kotlinx.coroutines.test.runTest {
+        val store = store()
+        store.savePeriods(periods.take(1))
+        store.savePlan(Plan("sample", 1, "示例", 1, 1, 2, listOf(1), null, null))
+        val service = AgendaService(store)
+        val date = LocalDate(2026, 9, 7)
+        assertEquals(1, service.sessionsOn(date).size)
+        assertTrue(service.widgetCoursesOn(date).isEmpty())
+        assertEquals("作息未知", service.nextClassPlan(date, 480).statusTitle)
+        assertEquals("作息未知", service.twoDayPlan(date, 480).overlayTitle)
+    }
+
+    @Test
     fun nextClassPlan_hasCourse() = kotlinx.coroutines.test.runTest {
         val s = store()
         s.replaceSessions("eas", 1, listOf(session("高数", 1, 1, 1, 2)))

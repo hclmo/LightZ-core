@@ -46,7 +46,9 @@ data class CardSummary(
     val allTime: CardTotals = CardTotals.ZERO,
     val byMerchant: List<MerchantTotal> = emptyList(),
     val incomeSources: List<MerchantTotal> = emptyList(),
-)
+) {
+    val hasTransactions: Boolean get() = allTime.count > 0
+}
 
 object CardStats {
 
@@ -68,6 +70,20 @@ object CardStats {
 
     fun inRange(records: List<CardTransaction>, fromMs: Long, toMs: Long): List<CardTransaction> =
         records.filter { it.ts >= fromMs && it.ts < toMs }
+
+    fun report(records: List<CardTransaction>, fromMs: Long, toMs: Long, offsetMinutes: Int): CardReport? {
+        require(fromMs < toMs)
+        val selected = inRange(records, fromMs, toMs).distinctBy { it.journo }
+            .sortedWith(compareByDescending<CardTransaction> { it.ts }.thenBy { it.journo })
+        if (selected.isEmpty()) return null
+        return CardReport(
+            transactions = selected,
+            totals = totals(selected),
+            daily = selected.groupBy { dayKey(it.ts, offsetMinutes) }.mapValues { totals(it.value) },
+            merchants = merchantSpend(selected),
+            incomeSources = incomeSources(selected),
+        )
+    }
 
     fun totals(records: List<CardTransaction>): CardTotals {
         var spend = 0.0

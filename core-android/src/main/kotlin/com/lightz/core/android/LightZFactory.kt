@@ -19,6 +19,12 @@ import com.lightz.core.service.TimetableSource
 import com.lightz.core.storage.NetworkClient
 
 object LightZFactory {
+    private var database: LightZDatabase? = null
+
+    private fun database(context: Context): LightZDatabase = synchronized(this) {
+        database ?: Room.databaseBuilder(context, LightZDatabase::class.java, "lightz.db").build()
+            .also { database = it }
+    }
 
     fun inMemory(
         timetableSource: TimetableSource? = null,
@@ -44,18 +50,21 @@ object LightZFactory {
         cardSource: CardSource? = null,
         network: NetworkClient? = null,
         zoneOffsetMinutes: Int = 480,
+        includePlans: Boolean = true,
     ): LightZClient {
-        val db = Room.databaseBuilder(context, LightZDatabase::class.java, "lightz.db").build()
+        val app = context.applicationContext
+        val db = database(app)
         return LightZClient(
             scheduleStore = RoomScheduleStore(db.scheduleDao()),
             focusStore = RoomFocusStore(db.focusDao()),
             cardStore = RoomCardStore(db.cardDao()),
             energyStore = RoomEnergyStore(db.energyDao()),
-            keyValue = DataStoreKeyValueStore(context),
+            keyValue = DataStoreKeyValueStore(app),
             network = network,
             timetableSource = timetableSource,
             cardSource = cardSource,
             zoneOffsetMinutes = zoneOffsetMinutes,
+            includePlans = includePlans,
         )
     }
 }

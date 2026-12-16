@@ -38,7 +38,13 @@ class FakeScheduleStore : ScheduleStore {
     }
     override suspend fun lastFetchedAt(source: String, semesterId: Int) = fetched[source to semesterId]
     override suspend fun markFetched(source: String, semesterId: Int, at: Long) { fetched[source to semesterId] = at }
-    override suspend fun clearAccountData() { sessions.clear(); plans.clear(); fetched.clear() }
+    override suspend fun clearAcademicCache() { sessions.clear(); fetched.clear() }
+    override suspend fun clearAccountData() {
+        clearAcademicCache()
+        semesters.clear()
+        periods.clear()
+        plans.clear()
+    }
 }
 
 class FakeTimetableSource(
@@ -61,6 +67,38 @@ class ScheduleRepositoryTest {
         Session("s-$name-$week", 1, "eas", "CS101", name, week, weekday, start, end, null, null, null, "张三", "南2 206", null, null)
 
     @Test
+    fun initialSyncSwitchesSemesterOnlyAfterSuccessfulRead() = kotlinx.coroutines.test.runTest {
+        val store = FakeScheduleStore()
+        var accessExpired = true
+        val next = semester(2)
+        val cached = session("合成旧课", 1, 1, 1, 1)
+        val online = session("合成新课", 1, 1, 1, 1).copy(semesterId = next.id)
+        val source = object : TimetableSource {
+            override val sourceKey = "eas"
+            override suspend fun fetchSemesters() = listOf(next)
+            override suspend fun fetchTimetable(semesterId: Int): Pair<List<Session>, List<Period>> {
+                assertEquals(next.id, semesterId)
+                if (accessExpired) throw com.lightz.core.sync.CoreError.ReLoginRequired()
+                return listOf(online) to emptyList()
+            }
+        }
+        val repository = ScheduleRepository(store, source, includePlans = false)
+        repository.setSemester(semester())
+        store.saveSnapshot("eas", 1, listOf(cached), emptyList(), 10)
+        val failure = repository.syncAfterAuthorization(20)
+        assertEquals(com.lightz.core.sync.SyncError.AuthorizationRequired, failure.lastError)
+        assertEquals(listOf(cached), failure.data)
+        assertEquals(10L, failure.lastFetchedAt)
+        assertEquals(1, repository.semesters().single { it.isCurrent }.id)
+
+        accessExpired = false
+        val success = repository.syncAfterAuthorization(30)
+        assertNull(success.lastError)
+        assertEquals(listOf(online), success.data)
+        assertEquals(next.id, repository.semesters().single { it.isCurrent }.id)
+    }
+
+    @Test
     fun sessionsOfWeek_mergesEasAndCustom() = kotlinx.coroutines.test.runTest {
         val store = FakeScheduleStore()
         store.replaceSessions("eas", 1, listOf(session("高数", 1, 1, 1, 2)))
@@ -73,12 +111,67 @@ class ScheduleRepositoryTest {
     }
 
     @Test
+    fun academicOnlyModeDoesNotShowPreviouslySavedPlans() = kotlinx.coroutines.test.runTest {
+        val store = FakeScheduleStore()
+        val repository = ScheduleRepository(store, includePlans = false)
+        repository.setSemester(semester())
+        store.savePlan(Plan("example", 1, "合成个人日程", 1, 1, 1, listOf(1), null, null))
+        assertFalse(repository.hasSchedule(1))
+        assertTrue(repository.sessionsOfWeek(1, 1).isEmpty())
+        val official = session("合成教务课程", 1, 1, 1, 1)
+        store.replaceSessions("eas", 1, listOf(official))
+        assertEquals(listOf(official), repository.sessionsOfWeek(1, 1))
+    }
+
+    @Test
     fun sessionsOfWeek_filtersByWeek() = kotlinx.coroutines.test.runTest {
         val store = FakeScheduleStore()
         store.replaceSessions("eas", 1, listOf(session("高数", 1, 1, 1, 2), session("英语", 2, 1, 1, 2)))
         val repo = ScheduleRepository(store)
         assertEquals(1, repo.sessionsOfWeek(1, 1).size)
         assertEquals(1, repo.sessionsOfWeek(1, 2).size)
+    }
+
+    @Test
+    fun semesterSelectionUpdatesOnlyOneCurrentTermAndKeepsCustomPeriods() = kotlinx.coroutines.test.runTest {
+        val store = FakeScheduleStore()
+        val repo = ScheduleRepository(store)
+        repo.setSemester(semester())
+        assertEquals(com.lightz.core.school.SchoolProfile.PERIODS, repo.periods())
+        val periods = listOf(Period(1, "示例", 900, 950, "MORNING", 1))
+        store.savePeriods(periods)
+        repo.setSemester(semester(2))
+        repo.setSemester(semester().copy(startDate = LocalDate(2026, 9, 14), isCurrent = false))
+        assertEquals(2, repo.semesters().size)
+        assertEquals(LocalDate(2026, 9, 14), repo.semesters().single { it.isCurrent }.startDate)
+        assertEquals(periods, repo.periods())
+    }
+
+    @Test
+    fun editingExcludesOnlySelfAndNewDraftsNeverOverwriteEachOther() = kotlinx.coroutines.test.runTest {
+        val repo = ScheduleRepository(FakeScheduleStore())
+        val draft = PlanSpec(null, 1, "示例", 1, 1, 2, listOf(3, 1, 1))
+        val first = repo.savePlan(draft)
+        assertEquals(listOf(1, 3), first.weeks)
+        val edit = draft.copy(code = first.code)
+        assertTrue(repo.planConflicts(edit).isEmpty())
+        val second = repo.savePlan(draft)
+        assertNotEquals(first.code, second.code)
+        assertEquals(2, repo.sessionsOfWeek(1, 1).size)
+        assertEquals(listOf(1, 3), repo.planConflicts(edit).flatMap { it.weeks })
+        assertFailsWith<IllegalArgumentException> { repo.savePlan(draft.copy(weeks = emptyList())) }
+        assertFailsWith<IllegalArgumentException> { repo.savePlan(draft.copy(endUnit = 0)) }
+    }
+
+    @Test
+    fun failedRefreshKeepsConfirmedEmptySnapshot() = kotlinx.coroutines.test.runTest {
+        val store = FakeScheduleStore()
+        ScheduleRepository(store, FakeTimetableSource(emptyList())).refresh(1, 1000)
+        val failure = ScheduleRepository(store, FakeTimetableSource(emptyList(), fail = true)).refresh(1, 2000)
+        assertEquals(SyncState.EMPTY_CONFIRMED, failure.state)
+        assertEquals(emptyList(), failure.data)
+        assertEquals(1000L, failure.lastFetchedAt)
+        assertNotNull(failure.lastError)
     }
 
     @Test

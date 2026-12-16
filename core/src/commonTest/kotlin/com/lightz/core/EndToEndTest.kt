@@ -1,6 +1,11 @@
 package com.lightz.core
 
 import com.lightz.core.plans.PlanSpec
+import com.lightz.core.preferences.Appearance
+import com.lightz.core.preferences.DarkMode
+import com.lightz.core.preferences.UiPrefs
+import com.lightz.core.service.daySnapshot
+import kotlinx.datetime.Instant
 import com.lightz.core.schedule.Period
 import com.lightz.core.schedule.Semester
 import com.lightz.core.schedule.Session
@@ -11,6 +16,11 @@ import com.lightz.core.card.CardTransaction
 import com.lightz.core.access.AccessMode
 import com.lightz.core.access.AccessRoute
 import com.lightz.core.sync.SyncState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlin.test.*
 
@@ -64,8 +74,7 @@ class EndToEndTest {
 
         // 3. 保存学期，刷新课表
         val store = client.schedule
-        // semesters 需要手动存（App 层从 fetchSemesters 拿到后保存）
-        // 这里直接用 agenda 需要学期，先刷新
+        store.setSemester(semester())
         val refreshResult = store.refresh(1, 1000)
         assertEquals(SyncState.HAS_DATA, refreshResult.state)
         assertEquals(3, refreshResult.data!!.size)
@@ -77,8 +86,7 @@ class EndToEndTest {
         assertTrue(plan.code.isNotBlank())
 
         // 5. 某天的课程（教务 + 自定义）
-        // 注意：AgendaService 需要学期在 store 里，但我们 refresh 没存学期
-        // 所以这里直接用 store 层验证
+        assertEquals(2, client.agenda.sessionsOn(LocalDate(2026, 9, 8)).size)
         val week1Sessions = store.sessionsOfWeek(1, 1)
         assertEquals(4, week1Sessions.size) // 3 教务 + 1 自定义
 
@@ -106,6 +114,131 @@ class EndToEndTest {
 
         // 8. 自定义日程不被刷新影响
         assertEquals(1, store.plans(1).size)
+    }
+
+    @Test
+    fun daySnapshotAndWidgetsAgreeAtStartAndEndAndFindFollowingWeek() = runTest {
+        val store = FakeScheduleStore()
+        val client = LightZClient(store, FakeFocusStore(), InMemoryCardStore(), InMemoryEnergyStore(), InMemoryKeyValueStore())
+        val start = Instant.parse("2026-09-07T00:00:00Z")
+        assertNull(client.daySnapshot(start).semester)
+        client.schedule.setSemester(semester())
+        client.schedule.savePlan(PlanSpec(null, 1, "示例", 1, 1, 2, listOf(1, 3)))
+        val snapshot = client.daySnapshot(start)
+        assertEquals(LocalDate(2026, 9, 7), snapshot.date)
+        assertEquals(1, snapshot.week)
+        assertEquals(setOf(snapshot.remaining.single().id), snapshot.currentIds)
+        assertNull(snapshot.fetchedAt)
+        assertEquals(snapshot.remaining.single().courseName, client.agenda.nextClassPlan(snapshot.date, 480).name)
+        val ended = client.daySnapshot(Instant.parse("2026-09-07T01:40:00Z"))
+        assertTrue(ended.finished)
+        assertTrue(ended.remaining.isEmpty())
+        assertTrue(ended.currentIds.isEmpty())
+        assertEquals(LocalDate(2026, 9, 21), ended.following?.first)
+        assertFalse(client.agenda.nextClassPlan(snapshot.date, 580).hasCourse)
+        store.savePeriods(emptyList())
+        val unknown = client.daySnapshot(start)
+        assertTrue(unknown.currentIds.isEmpty())
+        assertEquals(snapshot.remaining, unknown.remaining)
+    }
+
+    @Test
+    fun appearanceNormalizesRestoresAndClearsOnSignOut() = runTest {
+        val prefs = InMemoryKeyValueStore()
+        val appearance = Appearance(prefs)
+        assertEquals(UiPrefs(), appearance.load())
+        prefs.putString("appearance", "invalid")
+        assertEquals(UiPrefs(), appearance.load())
+        prefs.putString("appearance", """{"future":true,"showWeekend":false,"darkMode":"UNKNOWN"}""")
+        assertEquals(UiPrefs(showWeekend = false), appearance.load())
+        val custom = UiPrefs(darkMode = DarkMode.DARK, enrollmentYearOverride = 2026,
+            backgroundOpacity = 2f, backgroundBlur = -1f, backgroundScrim = -1f,
+            paletteBrightness = 101, liveOutlineWidth = 0)
+        appearance.save(custom)
+        assertEquals(custom.copy(backgroundOpacity = 1f, backgroundBlur = 0f, backgroundScrim = 0f,
+            paletteBrightness = 50, liveOutlineWidth = 1), Appearance(prefs).load())
+        LightZClient(FakeScheduleStore(), FakeFocusStore(), InMemoryCardStore(), InMemoryEnergyStore(), prefs).signOut()
+        assertEquals(UiPrefs(), appearance.load())
+    }
+
+    @Test
+    fun clearCachePreservesPlansButSignOutRemovesAllAccountContent() = runTest {
+        val store = FakeScheduleStore()
+        val focus = FakeFocusStore()
+        val card = InMemoryCardStore()
+        val energy = InMemoryEnergyStore()
+        val prefs = InMemoryKeyValueStore()
+        val source = object : TimetableSource {
+            override val sourceKey = "synthetic"
+            override suspend fun fetchSemesters() = listOf(semester())
+            override suspend fun fetchTimetable(semesterId: Int) = easSessions() to periods
+        }
+        fun restart() = LightZClient(store, focus, card, energy, prefs, timetableSource = source)
+        val first = restart()
+        first.setAccessMode(AccessMode.WEBVPN)
+        first.schedule.setSemester(semester())
+        first.schedule.refresh(1, 1000)
+        first.schedule.savePlan(PlanSpec(null, 1, "示例活动", 1, 1, 2, listOf(1)))
+        first.close()
+        val client = restart()
+        val day = LocalDate(2026, 9, 7)
+        assertEquals(1000L, client.schedule.lastFetchedAt(1))
+        assertEquals(client.schedule.sessionsOn(1, 1, 1), client.agenda.sessionsOn(day))
+        assertEquals(3, client.agenda.sessionsOn(day).size)
+        assertEquals(3, client.schedule.courses(1).size)
+        client.schedule.clearAcademicCache()
+        assertNull(client.schedule.lastFetchedAt(1))
+        assertTrue(client.schedule.courses(1).isEmpty())
+        assertEquals("示例活动", client.agenda.nextClassPlan(day, 480).name)
+        assertEquals("示例活动", client.agenda.twoDayPlan(day, 480).today.rows.single().course.name)
+        client.focus.start()
+        client.focus.finish(false)
+        client.focus.start()
+        client.energy.recordBalance("light", "sample", 10.0, 1000)
+        card.saveBalance(1.0, 1000)
+        client.signOut()
+        assertTrue(client.isClosed())
+        assertFailsWith<CancellationException> { client.schedule.setSemester(semester()) }
+        val next = restart()
+        next.loadAccessMode()
+        assertEquals(AccessMode.AUTO, next.accessMode())
+        assertNull(next.agenda.currentSemester())
+        assertTrue(next.schedule.periods().isEmpty())
+        assertTrue(next.schedule.plans(1).isEmpty())
+        assertTrue(next.focus.snapshot().idle)
+        assertTrue(next.focus.records().first().isEmpty())
+        assertTrue(next.energy.lightSamples("sample").isEmpty())
+        assertNull(next.card.balance())
+        next.schedule.setSemester(semester())
+        client.signOut()
+        assertEquals(semester(), next.agenda.currentSemester())
+    }
+
+    @Test
+    fun lateRefreshCannotWriteAfterClearOrSignOut() = runTest {
+        for (signOut in listOf(false, true)) {
+            val started = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val source = object : TimetableSource {
+                override val sourceKey = "synthetic"
+                override suspend fun fetchSemesters() = listOf(semester())
+                override suspend fun fetchTimetable(semesterId: Int): Pair<List<Session>, List<Period>> {
+                    started.complete(Unit)
+                    resume.await()
+                    return easSessions() to periods
+                }
+            }
+            val store = FakeScheduleStore()
+            val client = LightZClient(store, FakeFocusStore(), InMemoryCardStore(), InMemoryEnergyStore(),
+                InMemoryKeyValueStore(), timetableSource = source)
+            val request = async { client.schedule.refresh(1, 1000) }
+            started.await()
+            if (signOut) client.signOut() else client.schedule.clearAcademicCache()
+            resume.complete(Unit)
+            assertFailsWith<CancellationException> { request.await() }
+            assertTrue(store.sessions.isEmpty())
+            assertTrue(store.fetched.isEmpty())
+        }
     }
 
     @Test

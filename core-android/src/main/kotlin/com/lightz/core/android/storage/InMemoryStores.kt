@@ -43,7 +43,13 @@ class InMemoryScheduleStore : ScheduleStore {
     }
     override suspend fun lastFetchedAt(source: String, semesterId: Int) = fetched[source to semesterId]
     override suspend fun markFetched(source: String, semesterId: Int, at: Long) { fetched[source to semesterId] = at }
-    override suspend fun clearAccountData() { sessions.clear(); plans.clear(); fetched.clear() }
+    override suspend fun clearAcademicCache() { sessions.clear(); fetched.clear() }
+    override suspend fun clearAccountData() {
+        clearAcademicCache()
+        semesters.clear()
+        periods.clear()
+        plans.clear()
+    }
 }
 
 class InMemoryFocusStore : FocusStore {

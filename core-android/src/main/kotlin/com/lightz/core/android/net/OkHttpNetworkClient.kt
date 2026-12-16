@@ -2,13 +2,15 @@ package com.lightz.core.android.net
 
 import com.lightz.core.storage.NetworkClient
 import com.lightz.core.storage.NetworkResponse
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
-/** OkHttp 适配。不记录请求体，避免把密码或票据写进日志。 */
+/** OkHttp 适配。不记录请求体，避免把密码或票据写进日志。阻塞调用放到 IO 线程。 */
 class OkHttpNetworkClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false)
@@ -17,11 +19,13 @@ class OkHttpNetworkClient(
         .build(),
 ) : NetworkClient {
     override suspend fun get(url: String, headers: Map<String, String>): NetworkResponse =
-        execute(Request.Builder().url(url).get(), headers)
+        withContext(Dispatchers.IO) { execute(Request.Builder().url(url).get(), headers) }
 
     override suspend fun post(url: String, body: String, headers: Map<String, String>): NetworkResponse {
         val type = headers["Content-Type"] ?: "application/x-www-form-urlencoded"
-        return execute(Request.Builder().url(url).post(body.toRequestBody(type.toMediaType())), headers)
+        return withContext(Dispatchers.IO) {
+            execute(Request.Builder().url(url).post(body.toRequestBody(type.toMediaType())), headers)
+        }
     }
 
     private fun execute(builder: Request.Builder, headers: Map<String, String>): NetworkResponse {

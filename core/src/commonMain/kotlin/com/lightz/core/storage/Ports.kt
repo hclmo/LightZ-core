@@ -23,6 +23,12 @@ interface ScheduleStore {
     suspend fun deletePlan(code: String, semesterId: Int)
     suspend fun lastFetchedAt(source: String, semesterId: Int): Long?
     suspend fun markFetched(source: String, semesterId: Int, at: Long)
+    suspend fun saveSnapshot(source: String, semesterId: Int, list: List<Session>, periods: List<Period>, at: Long) {
+        replaceSessions(source, semesterId, list)
+        if (periods.isNotEmpty()) savePeriods(periods)
+        markFetched(source, semesterId, at)
+    }
+    suspend fun clearAcademicCache()
     suspend fun clearAccountData()
 }
 

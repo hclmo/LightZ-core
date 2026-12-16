@@ -32,9 +32,17 @@ class RoomScheduleStore(private val dao: ScheduleDao) : ScheduleStore {
     override suspend fun sessions(source: String, semesterId: Int) = dao.sessions(source, semesterId).map { e ->
         Session(e.id, e.semesterId, e.source, e.courseCode, e.courseName, e.weekIndex, e.weekday, e.startUnit, e.endUnit, e.date, e.startTime, e.endTime, e.teacherName, e.roomText, e.campusText, e.color)
     }
-    override suspend fun replaceSessions(source: String, semesterId: Int, list: List<Session>) = dao.replaceSessions(source, semesterId, list.map { s ->
-        SessionEntity(s.id, s.source, s.semesterId, s.courseCode, s.courseName, s.weekIndex, s.weekday, s.startUnit, s.endUnit, s.date, s.startTime, s.endTime, s.teacherName, s.roomText, s.campusText, s.color)
-    })
+    private fun Session.entity(source: String, semesterId: Int) = SessionEntity(
+        id, source, semesterId, courseCode, courseName, weekIndex, weekday, startUnit, endUnit,
+        date, startTime, endTime, teacherName, roomText, campusText, color,
+    )
+    override suspend fun replaceSessions(source: String, semesterId: Int, list: List<Session>) =
+        dao.replaceSessions(source, semesterId, list.map { it.entity(source, semesterId) })
+    override suspend fun saveSnapshot(source: String, semesterId: Int, list: List<Session>, periods: List<Period>, at: Long) =
+        dao.saveSnapshot(
+            SyncStateEntity(source, semesterId, at), list.map { it.entity(source, semesterId) },
+            periods.map { PeriodEntity(it.indexNo, it.nameZh, it.startTime, it.endTime, it.dayPart, it.segmentIndex) },
+        )
     override suspend fun plans(semesterId: Int) = dao.plans(semesterId).map { e ->
         Plan(e.code, e.semesterId, e.name, e.weekday, e.startUnit, e.endUnit, e.weeks.toWeeks(), e.roomText, e.colorKey)
     }
@@ -42,7 +50,8 @@ class RoomScheduleStore(private val dao: ScheduleDao) : ScheduleStore {
     override suspend fun deletePlan(code: String, semesterId: Int) = dao.deletePlan(code, semesterId)
     override suspend fun lastFetchedAt(source: String, semesterId: Int) = dao.lastFetchedAt(source, semesterId)
     override suspend fun markFetched(source: String, semesterId: Int, at: Long) = dao.markFetched(SyncStateEntity(source, semesterId, at))
-    override suspend fun clearAccountData() { dao.clearSessions(); dao.clearPlans(); dao.clearSyncState() }
+    override suspend fun clearAcademicCache() = dao.clearAcademicCache()
+    override suspend fun clearAccountData() = dao.clearAccountData()
 }
 
 class RoomFocusStore(private val dao: FocusDao) : FocusStore {

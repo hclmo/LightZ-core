@@ -84,7 +84,8 @@ object WidgetSchedule {
         val startPeriod = periods.firstOrNull { it.indexNo == session.startUnit }
         val endPeriod = periods.firstOrNull { it.indexNo == session.endUnit }
         val start = minuteOf(startPeriod?.startText ?: session.startTime) ?: return null
-        val end = minuteOf(endPeriod?.endText ?: session.endTime) ?: (start + 45)
+        val end = minuteOf(endPeriod?.endText ?: session.endTime) ?: return null
+        if (end <= start) return null
         return WidgetCourse(
             code = session.courseCode,
             name = session.courseName,

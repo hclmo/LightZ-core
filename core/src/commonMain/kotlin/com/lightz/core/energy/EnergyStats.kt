@@ -28,34 +28,36 @@ object EnergyStats {
     fun usageBetween(previous: EnergySample, current: EnergySample): Double =
         (previous.kwh - current.kwh).coerceAtLeast(0.0)
 
-    fun daily(samples: List<EnergySample>, offsetMinutes: Int): Map<LocalDate, Double> {
-        if (samples.size < 2) return emptyMap()
-        val out = HashMap<LocalDate, Double>()
+    private fun usageByDay(
+        samples: List<EnergySample>,
+        offsetMinutes: Int,
+        add: (LocalDate, Double, Boolean) -> Unit,
+    ) {
         val sorted = samples.sortedBy { it.ts }
-        for (i in 1 until sorted.size) {
-            val prev = sorted[i - 1]
-            val curr = sorted[i]
-            val used = usageBetween(prev, curr)
-            if (used <= 0.0) continue
-            val day = dayKey(curr.ts, offsetMinutes)
-            out[day] = (out[day] ?: 0.0) + used
+        for (index in 1 until sorted.size) {
+            val previous = sorted[index - 1]
+            val current = sorted[index]
+            val used = usageBetween(previous, current)
+            if (used <= 0.0 || previous.ts == current.ts) continue
+            val end = dayKey(current.ts, offsetMinutes)
+            val gap = end.toEpochDays() - dayKey(previous.ts, offsetMinutes).toEpochDays()
+            val estimated = gap > 0 || current.ts - previous.ts > DENSE_INTERVAL_MS
+            val count = gap.coerceAtLeast(1)
+            for (offset in 0 until count) {
+                add(end.minus(DatePeriod(days = offset)), used / count, estimated)
+            }
         }
+    }
+
+    fun daily(samples: List<EnergySample>, offsetMinutes: Int): Map<LocalDate, Double> {
+        val out = HashMap<LocalDate, Double>()
+        usageByDay(samples, offsetMinutes) { day, used, _ -> out[day] = (out[day] ?: 0.0) + used }
         return out
     }
 
     fun estimatedDays(samples: List<EnergySample>, offsetMinutes: Int): Set<LocalDate> {
-        if (samples.size < 2) return emptySet()
         val out = HashSet<LocalDate>()
-        val sorted = samples.sortedBy { it.ts }
-        for (i in 1 until sorted.size) {
-            val prev = sorted[i - 1]
-            val curr = sorted[i]
-            if (usageBetween(prev, curr) <= 0.0) continue
-            val day = dayKey(curr.ts, offsetMinutes)
-            val spansDays = dayKey(prev.ts, offsetMinutes) != day
-            val longGap = curr.ts - prev.ts > DENSE_INTERVAL_MS
-            if (spansDays || longGap) out.add(day)
-        }
+        usageByDay(samples, offsetMinutes) { day, _, estimated -> if (estimated) out.add(day) }
         return out
     }
 
@@ -105,8 +107,9 @@ object EnergyStats {
         offsetMinutes: Int,
     ): Double {
         if (days <= 0) return 0.0
-        val since = dayStart(today.minus(DatePeriod(days = days - 1)), offsetMinutes)
-        return averageDailyKwh(daily(samples.filter { it.ts >= since }, offsetMinutes))
+        val since = today.minus(DatePeriod(days = days - 1))
+        val end = dayStart(today.plus(DatePeriod(days = 1)), offsetMinutes)
+        return averageDailyKwh(daily(samples.filter { it.ts < end }, offsetMinutes).filterKeys { it >= since })
     }
 
     fun daysLeftFor(

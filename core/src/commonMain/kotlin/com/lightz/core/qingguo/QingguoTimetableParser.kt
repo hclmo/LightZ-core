@@ -18,9 +18,14 @@ data class QingguoCourse(
 
 object QingguoTimetableParser {
 
-    fun parse(html: String): List<QingguoCourse> {
+    fun parse(html: String): List<QingguoCourse> = parse(html, strict = false).orEmpty()
+
+    internal fun parseConfirmed(html: String): List<QingguoCourse>? =
+        parse(html, strict = true)?.takeIf { it.isNotEmpty() }
+
+    private fun parse(html: String, strict: Boolean): List<QingguoCourse>? {
         if (html.isBlank()) return emptyList()
-        val table = selectTable(html) ?: return emptyList()
+        val table = selectTable(html, allowFallback = !strict) ?: return null
         val out = ArrayList<QingguoCourse>()
         val rows = splitTags(table, "tr")
         var unitByRow = 0
@@ -40,8 +45,13 @@ object QingguoTimetableParser {
             if (courseCells.isEmpty()) return@forEachIndexed
             courseCells.take(7).forEachIndexed { index, cell ->
                 val weekday = index + 1
-                courseDivs(cell).forEach { div ->
-                    parseCourse(div, weekday, unitByRow)?.let { out += it }
+                val entries = courseDivs(cell)
+                if (strict && classNames(cell).contains("td") && entries.isEmpty() && textOf(cell).isNotBlank()) return null
+                if (strict && entries.isNotEmpty() && (courseCells.size > 7 ||
+                        attr(cell, "colspan")?.let { it != "1" } == true)) return null
+                entries.forEach { div ->
+                    val course = parseCourse(div, weekday, unitByRow, strict)
+                    if (course != null) out += course else if (strict) return null
                 }
             }
         }
@@ -74,24 +84,32 @@ object QingguoTimetableParser {
         return out.toList()
     }
 
-    private fun parseCourse(div: String, weekday: Int, rowUnit: Int): QingguoCourse? {
+    private fun parseCourse(div: String, weekday: Int, rowUnit: Int, strict: Boolean): QingguoCourse? {
         val lines = linesOf(div)
         if (lines.isEmpty()) return null
         val bold = boldName(div)
         val name = bold?.takeIf { it.isNotBlank() }
             ?: lines.first().takeIf { it.length >= 2 && !it.contains("[") }
             ?: return null
-        val info = lines.firstOrNull { it.contains('[') && it.contains(']') }
-        val periods = info?.let {
+        val info = if (strict) lines.singleOrNull(onlineTimePattern::matches)
+            else lines.firstOrNull { it.contains('[') && it.contains(']') }
+        if (strict && info == null) return null
+        val units = info?.let {
             Regex("\\[\\s*([0-9][0-9,\\-]*)\\s*节?\\s*]").find(it)?.groupValues?.get(1)
-        }?.let { parseInts(it) }.orEmpty()
+        }
+        val periods = if (strict) units?.let { parseStrictRanges(it, 30) }.orEmpty()
+            else units?.let { parseInts(it) }.orEmpty()
         val weeksRaw = info?.substringBefore('[')?.trim().orEmpty()
         val odd = weeksRaw.contains("单")
         val even = weeksRaw.contains("双")
-        var weeks = parseWeeks(weeksRaw)
+        var weeks = if (strict) parseStrictRanges(weeksRaw.filterNot { it in "周单双" || it.isWhitespace() }, 30).orEmpty()
+            else parseWeeks(weeksRaw)
+        if (strict && (weeks.isEmpty() || periods.isEmpty() || periods != (periods.first()..periods.last()).toList() ||
+                (odd && even))) return null
         if (weeks.isEmpty()) weeks = (1..18).toList()
         if (odd) weeks = weeks.filter { it % 2 == 1 }
         if (even) weeks = weeks.filter { it % 2 == 0 }
+        if (strict && weeks.isEmpty()) return null
         val fallbackStart = (rowUnit * 2 - 1).coerceAtLeast(1)
         val start = periods.firstOrNull() ?: fallbackStart
         val end = periods.lastOrNull() ?: (start + 1)
@@ -111,6 +129,21 @@ object QingguoTimetableParser {
             startUnit = start,
             endUnit = end.coerceAtLeast(start),
         )
+    }
+
+    private val onlineTimePattern = Regex("""[\d,\-\s周单双]+\[\s*[\d,\-]+\s*节?\s*]""")
+
+    private fun parseStrictRanges(value: String, limit: Int): List<Int>? {
+        val entries = mutableSetOf<Int>()
+        for (part in value.split(',')) {
+            val ends = part.split('-')
+            if (ends.size > 2) return null
+            val start = ends.first().toIntOrNull() ?: return null
+            val end = ends.last().toIntOrNull() ?: return null
+            if (start !in 1..limit || end !in start..limit) return null
+            entries.addAll(start..end)
+        }
+        return entries.sorted()
     }
 
     private fun parseInts(raw: String): List<Int> {
@@ -148,7 +181,7 @@ object QingguoTimetableParser {
         }
     }
 
-    private fun selectTable(html: String): String? {
+    private fun selectTable(html: String, allowFallback: Boolean): String? {
         val tables = splitTags(html, "table")
         if (tables.isEmpty()) return null
         fun idOf(table: String) = attr(table, "id")
@@ -156,6 +189,7 @@ object QingguoTimetableParser {
         tables.firstOrNull { idOf(it) == "mytable" }?.let { return it }
         tables.firstOrNull { idOf(it) == "kb" }?.let { return it }
         tables.firstOrNull { classOf(it).contains("kbtable") }?.let { return it }
+        if (!allowFallback) return null
         return tables.maxByOrNull { splitTags(it, "td").count { cell -> classNames(cell).contains("td") } }
             ?.takeIf { splitTags(it, "td").any { cell -> classNames(cell).contains("td") } }
     }

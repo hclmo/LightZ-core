@@ -167,12 +167,12 @@ object EnergyQuery {
     fun parseRoomId(roomId: String): ParsedRoom {
         val parts = roomId.split("--")
         if (parts.size != 2) {
-            throw ParseException("房间号格式不正确：$roomId（应为 area-building--level-room）")
+            throw ParseException("房间号格式不正确（应为 area-building--level-room）")
         }
         val left = parts[0].split("-")
         val right = parts[1].split("-")
-        if (left.size != 2 || right.size != 2) {
-            throw ParseException("房间号格式不正确：$roomId")
+        if (left.size != 2 || right.size != 2 || (left + right).any { it.isBlank() }) {
+            throw ParseException("房间号格式不正确")
         }
         return ParsedRoom(area = left[0], building = left[1], level = right[0], room = roomId)
     }

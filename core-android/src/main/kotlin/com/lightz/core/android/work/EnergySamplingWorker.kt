@@ -8,43 +8,79 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
+import com.lightz.core.energy.EnergyBinding
+import com.lightz.core.energy.EnergySampleResult
+import com.lightz.core.energy.EnergySource
+import com.lightz.core.energy.EnergyStats
+import com.lightz.core.service.EnergyRepository
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/**
- * 电费采样调度骨架。未获准数据源前不访问接口，也不记录房间以外的个人数据。
- * 未绑定（空 roomId）时不入队。
- */
+class EnergySamplingSession(
+    val repository: EnergyRepository,
+    val source: EnergySource,
+    val bindings: List<EnergyBinding>,
+)
+
+interface EnergySamplingProvider {
+    val authorizedEnergySession: EnergySamplingSession?
+    fun onLowEnergyBalance(binding: EnergyBinding)
+}
+
 class EnergySamplingWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val roomId = inputData.getString(KEY_ROOM_ID).orEmpty()
-        val accountType = inputData.getString(KEY_ACCOUNT_TYPE).orEmpty()
-        if (roomId.isBlank() || accountType.isBlank()) return Result.failure()
-        return Result.success()
+        val provider = applicationContext as? EnergySamplingProvider
+        val session = provider?.authorizedEnergySession
+        if (provider == null || session == null || session.bindings.isEmpty()) {
+            cancel(applicationContext)
+            return Result.failure()
+        }
+        var retry = false
+        var unavailable = false
+        for (binding in session.bindings) {
+            val active = { !isStopped && provider.authorizedEnergySession === session }
+            if (!active()) return Result.failure()
+            try {
+                when (session.repository.sampleIfDue(binding, session.source, System.currentTimeMillis(), active)) {
+                    EnergySampleResult.LOW_BALANCE -> if (active()) provider.onLowEnergyBalance(binding)
+                    EnergySampleResult.UNAVAILABLE -> unavailable = true
+                    EnergySampleResult.SAVED, EnergySampleResult.NOT_DUE -> Unit
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                retry = true
+            } catch (_: Exception) {
+                unavailable = true
+            }
+        }
+        return when {
+            retry && runAttemptCount < 2 -> Result.retry()
+            retry || unavailable -> Result.failure()
+            else -> Result.success()
+        }
     }
 
     companion object {
         const val UNIQUE_NAME = "lightz-energy-sample"
-        const val KEY_ROOM_ID = "roomId"
-        const val KEY_ACCOUNT_TYPE = "accountType"
-        const val INTERVAL_HOURS = 6L
 
-        fun schedule(context: Context, roomId: String, accountType: String) {
-            if (roomId.isBlank() || accountType.isBlank()) {
+        fun schedule(context: Context) {
+            val provider = context.applicationContext as? EnergySamplingProvider
+            if (provider?.authorizedEnergySession?.bindings.isNullOrEmpty()) {
                 cancel(context)
                 return
             }
-            val request = PeriodicWorkRequestBuilder<EnergySamplingWorker>(INTERVAL_HOURS, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<EnergySamplingWorker>(EnergyStats.DENSE_INTERVAL_MS, TimeUnit.MILLISECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setInputData(workDataOf(KEY_ROOM_ID to roomId, KEY_ACCOUNT_TYPE to accountType))
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_NAME,
-                ExistingPeriodicWorkPolicy.REPLACE,
+                ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
         }

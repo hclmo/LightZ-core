@@ -76,6 +76,24 @@ class FocusServiceTest {
     }
 
     @Test
+    fun restoredTimerCapsElapsedAndBreakDoesNotRecordFocus() = kotlinx.coroutines.test.runTest {
+        val (store, service, clock) = newService()
+        clock.ms = 1000
+        service.start(plannedSeconds = 60)
+        clock.ms += 120_000
+        val restored = FocusService(store) { clock.ms }
+        restored.finish(true)
+        assertEquals(60, store.records.value.single().actualSeconds)
+        assertEquals(61_000L, store.records.value.single().endedAt)
+        val rest = restored.startBreak()
+        assertEquals(Phase.SHORT_BREAK, rest.phase)
+        assertEquals(300, rest.plannedSeconds)
+        clock.ms += 300_000
+        assertEquals(Phase.FOCUS, restored.finish(true).first.phase)
+        assertEquals(1, store.records.value.size)
+    }
+
+    @Test
     fun finish_longBreakAfter4() = kotlinx.coroutines.runBlocking {
         val (store, service, clock) = newService()
         clock.ms = 1000

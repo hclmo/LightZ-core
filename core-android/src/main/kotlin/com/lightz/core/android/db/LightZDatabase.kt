@@ -146,6 +146,32 @@ interface ScheduleDao {
     @Query("DELETE FROM course_sessions") suspend fun clearSessions()
     @Query("DELETE FROM plans") suspend fun clearPlans()
     @Query("DELETE FROM sync_state") suspend fun clearSyncState()
+    @Query("DELETE FROM semesters") suspend fun clearSemesters()
+    @Query("DELETE FROM periods") suspend fun clearPeriods()
+
+    @Transaction
+    suspend fun saveSnapshot(state: SyncStateEntity, sessions: List<SessionEntity>, periods: List<PeriodEntity>) {
+        replaceSessions(state.source, state.semesterId, sessions)
+        if (periods.isNotEmpty()) {
+            clearPeriods()
+            savePeriods(periods)
+        }
+        markFetched(state)
+    }
+
+    @Transaction
+    suspend fun clearAcademicCache() {
+        clearSessions()
+        clearSyncState()
+    }
+
+    @Transaction
+    suspend fun clearAccountData() {
+        clearAcademicCache()
+        clearPlans()
+        clearSemesters()
+        clearPeriods()
+    }
 }
 
 @Dao
