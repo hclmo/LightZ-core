@@ -14,7 +14,7 @@ class OnlineClientsTest {
     fun paymentAndCardUseInjectedResponses() = runTest {
         val net = object : NetworkClient {
             override suspend fun get(url: String, headers: Map<String, String>): NetworkResponse {
-                assertTrue(url.contains("schoolcode=10462"))
+                assertTrue(url.contains("schoolcode=836"))
                 return NetworkResponse(200, """{"returncode":"100","quantity":"12.5","quantityunit":"度","description":"示意宿舍"}""")
             }
             override suspend fun post(url: String, body: String, headers: Map<String, String>): NetworkResponse =

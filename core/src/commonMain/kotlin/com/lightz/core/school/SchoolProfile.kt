@@ -14,6 +14,8 @@ object SchoolProfile {
     const val SCHOOL_NAME = "郑州轻工业大学"
     const val SCHOOL_SHORT = "轻工大"
     const val SCHOOL_CODE = "10462"
+    /** 完美校园云缴费里的学校编号（轻工大为 836）。 */
+    const val PERFECT_CAMPUS_SCHOOL_CODE = "836"
 
     const val JWGL_BASE = "https://jwgl.zzuli.edu.cn"
     const val SSO_BASE = "https://kys.zzuli.edu.cn"

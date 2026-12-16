@@ -14,13 +14,15 @@ class CloudPaymentClient(private val network: NetworkClient) {
 
     suspend fun query(cookie: String, roomVerify: String): RoomState {
         val url = "$BASE/CloudPayment/user/getRoomState.do" +
-            "?payProId=3161&schoolcode=${SchoolProfile.SCHOOL_CODE}&businesstype=2&roomverify=$roomVerify"
+            "?payProId=3161&schoolcode=${SchoolProfile.PERFECT_CAMPUS_SCHOOL_CODE}&businesstype=2&roomverify=$roomVerify"
         val response = network.get(
             url,
             mapOf(
                 "Accept" to "application/json",
+                "X-Requested-With" to "XMLHttpRequest",
+                "Referer" to "$BASE/CloudPayment/bill/selectPayProject.do?payProId=3161&schoolcode=${SchoolProfile.PERFECT_CAMPUS_SCHOOL_CODE}&businesstype=2",
                 "Cookie" to cookie.trim(),
-                "User-Agent" to "Mozilla/5.0 LightZCore",
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 14) LightZCore",
             ),
         )
         if (response.status !in 200..299 || !response.body.trimStart().startsWith("{")) {
