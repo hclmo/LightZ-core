@@ -13,7 +13,7 @@ import com.lightz.core.storage.NetworkClient
  * 扫码或账密只做一次；WebVPN 复用同一 CAS Cookie。
  * 仍回到登录页时 [webVpnNeedsUser] 为 true，宿主打开官方页，不能当成已登录。
  */
-class AcademicGateway(network: NetworkClient) {
+class AcademicGateway(private val network: NetworkClient) {
     private val jar = MemoryCookieJar()
     val session = QingguoSession(network, jar)
     val qr = KysQrLogin(network, jar)
@@ -41,4 +41,6 @@ class AcademicGateway(network: NetworkClient) {
     }
 
     fun timetableSource(today: () -> kotlinx.datetime.LocalDate) = com.lightz.core.qingguo.QingguoTimetableSource(session, today)
+
+    fun pages() = com.lightz.core.qingguo.QingguoPages(network) { jar.headerFor("jwgl.zzuli.edu.cn") }
 }
