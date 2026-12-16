@@ -10,6 +10,7 @@ import com.lightz.core.android.db.RoomScheduleStore
 import com.lightz.core.android.storage.InMemoryCardStore
 import com.lightz.core.android.storage.InMemoryEnergyStore
 import com.lightz.core.android.storage.InMemoryFocusStore
+import com.lightz.core.android.storage.DataStoreKeyValueStore
 import com.lightz.core.android.storage.InMemoryKeyValueStore
 import com.lightz.core.android.storage.InMemoryScheduleStore
 import com.lightz.core.service.CardSource
@@ -50,7 +51,7 @@ object LightZFactory {
             focusStore = RoomFocusStore(db.focusDao()),
             cardStore = RoomCardStore(db.cardDao()),
             energyStore = RoomEnergyStore(db.energyDao()),
-            keyValue = InMemoryKeyValueStore(),
+            keyValue = DataStoreKeyValueStore(context),
             network = network,
             timetableSource = timetableSource,
             cardSource = cardSource,
