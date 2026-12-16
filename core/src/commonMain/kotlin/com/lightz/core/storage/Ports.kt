@@ -69,3 +69,14 @@ data class NetworkResponse(
     val body: String,
     val headers: Map<String, String> = emptyMap(),
 )
+
+
+/**
+ * 已登录页面会话。青果部分 Cookie 为 HttpOnly，普通 HTTP 客户端读不到，
+ * 由平台在用户已打开的官方页面上代为请求。未就绪时返回 null，不抛出含 Cookie 的异常。
+ */
+interface AuthenticatedPage {
+    suspend fun fetch(path: String): String?
+    suspend fun post(path: String, form: Map<String, String>): String?
+    fun landedOnHost(host: String): Boolean
+}

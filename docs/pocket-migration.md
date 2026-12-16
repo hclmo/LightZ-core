@@ -31,19 +31,19 @@
 | --- | --- | --- |
 | P01 · 逻辑已测 | `core`、`core/school`、`core/net`、`core/crypto`、`data/auth`、`data/qingguo` 登录部分、`ui/login`、`ui/diag`、`ui/web` · 替代 | `access`：学校档案、服务目录、账号状态、输入校验、官方短信/扫码入口能力、取消/失效、退出与脱敏状态摘要。校外教务仅 WebVPN；只支持网页时不能宣称原生已连接。 |
 | P02 · 逻辑已测 | `Enrollment`、`WeekSettings`、`ScheduleText`、`domain/ScheduleModels`、`WeekAlignment`、`data/qingguo` 课表、`data/repo/ScheduleRepository` · 对齐 | `schedule`：入学年与手动覆盖、学期范围、首周起点、周起始偏好、校区节次、单双周和周段、地点整理、周次压缩、课程总览与同格合并。手调首周后日历、周表和今天同步变化。 |
-| P03 · M1 | `domain/PlanModels`、`ui/schedule/PlanEditor`、`ScheduleViewModel` · 对齐 | `plans`：增删改、指定周次或单双周、地点和配色键；按相交周次、星期、节次检测冲突，编辑排除自身。刷新教务只替换官方层，不删除自定义日程。 |
-| P04 · M1 | `data/repo/TodayTimetable`、`ui/today/TodayTimeline`、`TodayViewModel`、`TodayModules` · 对齐 | `agenda`：最近结束、进行中、未开始、空档、自定义日程、下一节与跨日查找。上课含开始、不含结束；没有作息时不猜测正在上课。 |
-| P05 · M2 | `SyncPolicy`、`data/db`、`data/prefs`、`data/profile`、`data/repo`、`core/AppGraph` · 对齐 | `sync`、`storage`：重启恢复、按来源和学期隔离、有效期、并发合并、原子更新、错误与上次成功时间。过期保留快照；退出清除数据、任务及组件内容，旧请求不得写回。 |
-| P06 · M2 | `domain/ReportModels`、`data/qingguo/QingguoReportScraper`、`ui/grades` · 对齐 | `reports`：成绩同学期合并、正倒序、平时/期中/期末/综合分，保留非数字等级和缺项；考试时间、地点、座位及官网入口。明确暂无考试与获取失败不同。 |
-| P07 · M2 | `domain/StudentProfile`、`data/qingguo/QingguoProfileScraper`、`ui/profile` · 对齐 | `profile`：基本信息、学籍、院系与班级分组，证件和考生号默认遮蔽。敏感字段按需单项展示，复制需用户确认；持久化须单独同意、加密且可清除。 |
-| P08 · M2 | `data/qingguo/QingguoClassroomSource`、`ui/classroom`、`domain/RoomModels`、`data/repo/RoomRepository` · 对齐 | `classrooms`：东风、科学、禹州校区，教室类型、周次、星期、起止节校验，按楼分组、自然排序、占用相交计算和缓存时效。楼房过滤依数据源，过期不能标为实时空闲。 |
-| P09 · M3 | `data/home`、`ui/today/HomeOverview` · 对齐 | `overview`：三周与整月日期格、跨月、节假日/调休、下一节日、当前天气和高低温。定位可拒绝，优先手选或上次城市，再回退郑州；无官方调休数据不能推断停课。 |
-| P10 · M3 | `ui/widget/WidgetSchedule`、`WidgetData`、三个课表组件、`Widgets` · 对齐 | `widgets`：下一节、今日课程、今明课表三种摘要，剩余课程、容量裁剪、下次刷新时刻、点击目标与隐私状态。与 P04 共用时间判断，测试午夜、下课边界和无缓存。 |
-| P11 · M3 | `ui/schedule` 显示设置、`ui/settings`、`ui/theme`、`UiPrefsStore` · 对齐/替代 | `preferences`：周末显隐、课程字段、密度、边框、当前课标记、单色/多色、三套课色及亮度、背景透明度/模糊/遮罩、深浅色和主题偏好；校验范围与旧值迁移。壁纸处理与 Smartisan 风格由 App 实现。 |
-| P12 · M4 | `domain/CardModels`、`data/ecard`、`CardRepository`、`ui/campus/Card*`、`ui/today/TodayCardBalance` · 提取 | `card`：余额、分页与增量去重、时间范围筛选、收支/商户/每日统计。无流水不等于零支出。只读，不做支付。 |
-| P13 · M4 | `domain/EnergyStats`、`data/energy`、`ElectricityRepository`、`data/room`、`data/work`、`ui/campus`、`ui/energy`、`ui/widget/WidgetBalance` · 提取 | `energy`：房间目录与选择、照明/空调分表、采样计划、充值修正、缺日估算、日均/费用/剩余天数与低余额提示。仅使用获准数据，未绑定不启动后台任务；校验目录来源，不照搬旧校房间表。 |
-| P14 · M4 | `domain/FocusModels`、`FocusStats`、`FocusHeatmap`、`data/db/FocusEntities` · 提取 | `focus`：番茄钟、暂停恢复、长短休息轮次、记录、标签统计、连续天数、热力图和已完成专注时间轴。用可控时钟验证暂停期间不计时、跨日归属、重启恢复。 |
-| P15 · M4 | `domain/AcademicTrack`、`data/eas`、`data/gms`、`data/lib` · 提取/替代 | `capabilities`：保留不同学籍的学期映射、课表归一、教学周校准和图书馆官方入口能力。旧校适配器不注册为轻大数据源；不能凭请求失败推断研究生身份。 |
+| P03 · 逻辑已测 / M1 | `domain/PlanModels`、`ui/schedule/PlanEditor`、`ScheduleViewModel` · 对齐 | `plans`：增删改、指定周次或单双周、地点和配色键；按相交周次、星期、节次检测冲突，编辑排除自身。刷新教务只替换官方层，不删除自定义日程。 |
+| P04 · 逻辑已测 / M1 | `data/repo/TodayTimetable`、`ui/today/TodayTimeline`、`TodayViewModel`、`TodayModules` · 对齐 | `agenda`：最近结束、进行中、未开始、空档、自定义日程、下一节与跨日查找。上课含开始、不含结束；没有作息时不猜测正在上课。 |
+| P05 · 逻辑已测 / M2 | `SyncPolicy`、`data/db`、`data/prefs`、`data/profile`、`data/repo`、`core/AppGraph` · 对齐 | `sync`、`storage`：重启恢复、按来源和学期隔离、有效期、并发合并、原子更新、错误与上次成功时间。过期保留快照；退出清除数据、任务及组件内容，旧请求不得写回。 |
+| P06 · 逻辑已测 / M2 | `domain/ReportModels`、`data/qingguo/QingguoReportScraper`、`ui/grades` · 对齐 | `reports`：成绩同学期合并、正倒序、平时/期中/期末/综合分，保留非数字等级和缺项；考试时间、地点、座位及官网入口。明确暂无考试与获取失败不同。 |
+| P07 · 逻辑已测 / M2 | `domain/StudentProfile`、`data/qingguo/QingguoProfileScraper`、`ui/profile` · 对齐 | `profile`：基本信息、学籍、院系与班级分组，证件和考生号默认遮蔽。敏感字段按需单项展示，复制需用户确认；持久化须单独同意、加密且可清除。 |
+| P08 · 逻辑已测 / M2 | `data/qingguo/QingguoClassroomSource`、`ui/classroom`、`domain/RoomModels`、`data/repo/RoomRepository` · 对齐 | `classrooms`：东风、科学、禹州校区，教室类型、周次、星期、起止节校验，按楼分组、自然排序、占用相交计算和缓存时效。楼房过滤依数据源，过期不能标为实时空闲。 |
+| P09 · 逻辑已测 / M3 | `data/home`、`ui/today/HomeOverview` · 对齐 | `overview`：三周与整月日期格、跨月、节假日/调休、下一节日、当前天气和高低温。定位可拒绝，优先手选或上次城市，再回退郑州；无官方调休数据不能推断停课。 |
+| P10 · 逻辑已测 / M3 | `ui/widget/WidgetSchedule`、`WidgetData`、三个课表组件、`Widgets` · 对齐 | `widgets`：下一节、今日课程、今明课表三种摘要，剩余课程、容量裁剪、下次刷新时刻、点击目标与隐私状态。与 P04 共用时间判断，测试午夜、下课边界和无缓存。 |
+| P11 · 逻辑已测 / M3 | `ui/schedule` 显示设置、`ui/settings`、`ui/theme`、`UiPrefsStore` · 对齐/替代 | `preferences`：周末显隐、课程字段、密度、边框、当前课标记、单色/多色、三套课色及亮度、背景透明度/模糊/遮罩、深浅色和主题偏好；校验范围与旧值迁移。壁纸处理与 Smartisan 风格由 App 实现。 |
+| P12 · 逻辑已测 / M4 | `domain/CardModels`、`data/ecard`、`CardRepository`、`ui/campus/Card*`、`ui/today/TodayCardBalance` · 提取 | `card`：余额、分页与增量去重、时间范围筛选、收支/商户/每日统计。无流水不等于零支出。只读，不做支付。 |
+| P13 · 逻辑已测 / M4 | `domain/EnergyStats`、`data/energy`、`ElectricityRepository`、`data/room`、`data/work`、`ui/campus`、`ui/energy`、`ui/widget/WidgetBalance` · 提取 | `energy`：房间目录与选择、照明/空调分表、采样计划、充值修正、缺日估算、日均/费用/剩余天数与低余额提示。仅使用获准数据，未绑定不启动后台任务；校验目录来源，不照搬旧校房间表。 |
+| P14 · 逻辑已测 / M4 | `domain/FocusModels`、`FocusStats`、`FocusHeatmap`、`data/db/FocusEntities` · 提取 | `focus`：番茄钟、暂停恢复、长短休息轮次、记录、标签统计、连续天数、热力图和已完成专注时间轴。用可控时钟验证暂停期间不计时、跨日归属、重启恢复。 |
+| P15 · 逻辑已测 / M4 | `domain/AcademicTrack`、`data/eas`、`data/gms`、`data/lib` · 提取/替代 | `capabilities`：保留不同学籍的学期映射、课表归一、教学周校准和图书馆官方入口能力。旧校适配器不注册为轻大数据源；不能凭请求失败推断研究生身份。 |
 | P16 · 跨阶段 | `MainActivity`、`NieQingApp`、`ui/nav`、`ui/about`、`ui/components`、资源、Manifest 与预览工具 · 替代 | Core 输出服务可用性、相对时间所需状态、跳转意图、数据来源与许可信息。App 负责生命周期、路由、图表、文案和资源；组件点入目标只消费一次。调试页只展示安全摘要。 |
 
 ## 迁移顺序与接口
