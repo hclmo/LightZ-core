@@ -1,5 +1,12 @@
 package com.lightz.core.android
 
+import android.content.Context
+import androidx.room.Room
+import com.lightz.core.android.db.LightZDatabase
+import com.lightz.core.android.db.RoomCardStore
+import com.lightz.core.android.db.RoomEnergyStore
+import com.lightz.core.android.db.RoomFocusStore
+import com.lightz.core.android.db.RoomScheduleStore
 import com.lightz.core.android.storage.InMemoryCardStore
 import com.lightz.core.android.storage.InMemoryEnergyStore
 import com.lightz.core.android.storage.InMemoryFocusStore
@@ -10,15 +17,8 @@ import com.lightz.core.service.LightZClient
 import com.lightz.core.service.TimetableSource
 import com.lightz.core.storage.NetworkClient
 
-/**
- * 创建 LightZClient 的工厂。
- *
- * 开发预览与测试用内存存储；生产环境后续替换为 Room/DataStore/Keystore 实现，
- * 工厂签名不变。
- */
 object LightZFactory {
 
-    /** 内存版：无需 Android Context，适合桌面预览与单元测试。 */
     fun inMemory(
         timetableSource: TimetableSource? = null,
         cardSource: CardSource? = null,
@@ -35,4 +35,26 @@ object LightZFactory {
         cardSource = cardSource,
         zoneOffsetMinutes = zoneOffsetMinutes,
     )
+
+    /** 生产版：Room 持久化。 */
+    fun persistent(
+        context: Context,
+        timetableSource: TimetableSource? = null,
+        cardSource: CardSource? = null,
+        network: NetworkClient? = null,
+        zoneOffsetMinutes: Int = 480,
+    ): LightZClient {
+        val db = Room.databaseBuilder(context, LightZDatabase::class.java, "lightz.db").build()
+        return LightZClient(
+            scheduleStore = RoomScheduleStore(db.scheduleDao()),
+            focusStore = RoomFocusStore(db.focusDao()),
+            cardStore = RoomCardStore(db.cardDao()),
+            energyStore = RoomEnergyStore(db.energyDao()),
+            keyValue = InMemoryKeyValueStore(),
+            network = network,
+            timetableSource = timetableSource,
+            cardSource = cardSource,
+            zoneOffsetMinutes = zoneOffsetMinutes,
+        )
+    }
 }
