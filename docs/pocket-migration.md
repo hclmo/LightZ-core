@@ -2,7 +2,7 @@
 
 **目标：所有可复用业务实现归 Core，不只是把网络请求封成 SDK。** 换一个客户端，给定同一份数据、偏好和时刻，应该得到相同的课程、冲突、成绩分组、统计与小组件内容。LightZ 只决定怎么展示、何时请求系统权限和如何响应用户操作。
 
-本页是两仓共用的范围清单。所有条目目前均为**待实现**，不是校方服务可用性声明。
+本页是两仓共用的范围清单。逻辑项已有合成测试；校方在线来源仍待授权验证，不是服务可用性声明。
 
 ## 基线与取舍
 
@@ -29,8 +29,8 @@
 
 | ID · 阶段 | 上游定位与处理 | Core 交付和验收样例 |
 | --- | --- | --- |
-| P01 · M0 | `core`、`core/school`、`core/net`、`core/crypto`、`data/auth`、`data/qingguo` 登录部分、`ui/login`、`ui/diag`、`ui/web` · 替代 | `access`：学校档案、服务目录、账号状态、输入校验、官方短信/扫码入口能力、取消/失效、退出与脱敏状态摘要。校外教务仅 WebVPN；只支持网页时不能宣称原生已连接。 |
-| P02 · M1 | `Enrollment`、`WeekSettings`、`ScheduleText`、`domain/ScheduleModels`、`WeekAlignment`、`data/qingguo` 课表、`data/repo/ScheduleRepository` · 对齐 | `schedule`：入学年与手动覆盖、学期范围、首周起点、周起始偏好、校区节次、单双周和周段、地点整理、周次压缩、课程总览与同格合并。手调首周后日历、周表和今天同步变化。 |
+| P01 · 逻辑已测 | `core`、`core/school`、`core/net`、`core/crypto`、`data/auth`、`data/qingguo` 登录部分、`ui/login`、`ui/diag`、`ui/web` · 替代 | `access`：学校档案、服务目录、账号状态、输入校验、官方短信/扫码入口能力、取消/失效、退出与脱敏状态摘要。校外教务仅 WebVPN；只支持网页时不能宣称原生已连接。 |
+| P02 · 逻辑已测 | `Enrollment`、`WeekSettings`、`ScheduleText`、`domain/ScheduleModels`、`WeekAlignment`、`data/qingguo` 课表、`data/repo/ScheduleRepository` · 对齐 | `schedule`：入学年与手动覆盖、学期范围、首周起点、周起始偏好、校区节次、单双周和周段、地点整理、周次压缩、课程总览与同格合并。手调首周后日历、周表和今天同步变化。 |
 | P03 · M1 | `domain/PlanModels`、`ui/schedule/PlanEditor`、`ScheduleViewModel` · 对齐 | `plans`：增删改、指定周次或单双周、地点和配色键；按相交周次、星期、节次检测冲突，编辑排除自身。刷新教务只替换官方层，不删除自定义日程。 |
 | P04 · M1 | `data/repo/TodayTimetable`、`ui/today/TodayTimeline`、`TodayViewModel`、`TodayModules` · 对齐 | `agenda`：最近结束、进行中、未开始、空档、自定义日程、下一节与跨日查找。上课含开始、不含结束；没有作息时不猜测正在上课。 |
 | P05 · M2 | `SyncPolicy`、`data/db`、`data/prefs`、`data/profile`、`data/repo`、`core/AppGraph` · 对齐 | `sync`、`storage`：重启恢复、按来源和学期隔离、有效期、并发合并、原子更新、错误与上次成功时间。过期保留快照；退出清除数据、任务及组件内容，旧请求不得写回。 |
