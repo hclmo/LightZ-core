@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.security.crypto)
     implementation(libs.okhttp)
+    implementation(libs.work.runtime.ktx)
     api(project(":core"))
 }
 
