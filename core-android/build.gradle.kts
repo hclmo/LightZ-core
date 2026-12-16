@@ -5,13 +5,14 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":core"))
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.security.crypto)
+    implementation(libs.okhttp)
+    api(project(":core"))
 }
 
 android {
