@@ -70,7 +70,7 @@ class WebSession(
             (() => {
               const result = { ready: false, text: null };
               $property = result;
-              fetch($target, { method: '$method', mode: 'same-origin', redirect: 'error',
+              fetch($target, { method: '$method', mode: 'same-origin', redirect: 'follow',
                 credentials: 'same-origin', cache: 'no-store'$body })
                 .then(async response => {
                   if (!response.ok || !response.body) return;

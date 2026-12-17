@@ -30,7 +30,10 @@ class QingguoPageTimetableSource(
     /** 标识当前官方会话的账号，以供本机缓存依账号隔离。 */
     suspend fun verifyAccount(): String {
         requireAcademicHost()
-        val account = page.fetch(SchoolProfile.HOME_PATH)?.let(::acceptResponse)?.let(AccountDiscovery::find)
+        val rawHome = page.fetch(SchoolProfile.HOME_PATH)
+        val home = rawHome?.let(::acceptResponse)
+        val account = rawHome?.let(AccountDiscovery::find)
+            ?: home?.let(AccountDiscovery::find)
             ?: page.fetch(SchoolProfile.PROFILE_PATH)?.let(::accountFromProfile)
             ?: throw CoreError.ReLoginRequired("请先进入已登录的教务页面")
         requireAcademicHost()

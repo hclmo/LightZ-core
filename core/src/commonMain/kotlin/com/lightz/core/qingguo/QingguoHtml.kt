@@ -67,6 +67,9 @@ object AccountDiscovery {
         Regex(""""xh"\s*[:=]\s*"(\d{10,14})""""),
         Regex("""[?&]xh=(\d{10,14})"""),
         Regex("""学号[^0-9]{0,60}(\d{10,14})"""),
+        Regex("""(?i)id\s*=\s*["']xh["'][^>]*value\s*=\s*["'](\d{10,14})["']"""),
+        Regex("""(?i)name\s*=\s*["']xh["'][^>]*value\s*=\s*["'](\d{10,14})["']"""),
+        Regex("""(?i)value\s*=\s*["'](\d{10,14})["'][^>]*id\s*=\s*["']xh["']"""),
     )
 
     fun find(text: String): String? {
